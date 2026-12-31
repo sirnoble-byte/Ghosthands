@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>deskpilot playground</title>
+<meta name="claude:search" content="An interactive playground for a desktop AI agent: a simulated computer with a calculator, mail, files and a sign-in screen that an AI controls step by step while you watch. Shows each stage of the loop (look, think, safety check, act, check), what the AI can see, and asks you before risky actions. Like a computer-use or browser-agent demo you can try on a phone.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#e9eaec);--mute:light-dark(#5a5d63,#a2a5ab);--card:light-dark(#f7f7f8,#1d1f22);--win:light-dark(#ffffff,#24272b);--line:light-dark(#c9cbcf,#363a40);--acc:#ff4f00;--ok:light-dark(#11804a,#4fd18b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.top{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line)}
+.top b{font-weight:700}.top span{color:var(--mute);font-size:14px}
+@media(max-width:560px){.top span{display:none}}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 16px 48px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,400px) minmax(0,1fr);align-items:start}.ask{grid-column:1}.stage{grid-column:2;grid-row:1/span 3;position:sticky;top:12px}.log{grid-column:1}.how{grid-column:1}}
+h1{font-size:clamp(28px,4.4vw,40px);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em}
+h2{font-size:18px;margin:0 0 10px}
+.lede{margin:0 0 14px;color:var(--mute)}
+textarea{width:100%;min-height:64px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--win);padding:10px 12px;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--win);font-weight:500}
+.btn.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.stop{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn[hidden]{display:none}
+.mic{width:44px;padding:0;font-size:18px}.mic.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;font-size:14px}
+.chip:hover{border-color:var(--acc)}
+label.sel{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);flex:1 1 170px}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--win);padding:0 10px;font-size:16px}
+.brain{font-size:14px;color:var(--mute);margin-top:10px}.brain b{color:var(--ink)}
+/* loop strip */
+.loop{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.loop div{text-align:center;padding:8px 2px;border-radius:8px;border:1px solid var(--line);font-size:13px;font-weight:500;color:var(--mute);transition:all .2s}
+.loop div.now{background:var(--acc);border-color:var(--acc);color:#fff}
+.loop small{display:block;font-weight:400;font-size:11px;opacity:.85}
+.say{min-height:24px;font-size:15px;margin:0 0 10px}
+/* simulated computer */
+.screen{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(160deg,#2a3340,#151a21);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.bar{height:30px;display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(255,255,255,.08);color:#e9eaec;font-size:13px}
+.bar i{width:10px;height:10px;border-radius:50%;background:#ff5f57;display:inline-block;box-shadow:16px 0 #febc2e,32px 0 #28c840;margin-right:36px}
+.desk{padding:14px;min-height:400px;display:flex;justify-content:center;align-items:flex-start}
+.win{width:100%;max-width:420px;background:var(--win);border-radius:12px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.win h3{margin:0 0 10px;font-size:15px;color:var(--mute);font-weight:500}
+.dock{display:flex;justify-content:center;gap:8px;padding:10px;background:rgba(255,255,255,.1)}
+.dock button{min-height:44px;min-width:64px;padding:4px 10px;border-radius:12px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:12px}
+.dock button.act{background:rgba(255,255,255,.34)}
+.dock button .ic{display:block;font-size:18px;line-height:1.1}
+.disp{font-size:34px;text-align:right;padding:6px 10px;border-radius:8px;background:var(--card);margin-bottom:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.keys button{min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px}
+.keys button.op{background:var(--acc);color:#fff;border-color:var(--acc)}
+.list{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--card);font-size:14px}
+.list li small{color:var(--mute)}
+.del{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid #d33;background:transparent;color:#d33;font-size:13px}
+.fld{display:block;margin-bottom:8px}.fld span{display:block;font-size:12px;color:var(--mute)}
+.fld div{min-height:40px;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:15px;overflow-wrap:anywhere}
+.fld div.big{min-height:70px}
+.fld.focus div{border-color:var(--acc);box-shadow:0 0 0 2px rgba(255,79,0,.25)}
+.wbtn{min-height:40px;padding:0 14px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-weight:500}
+.wbtn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.note{font-size:13px;color:var(--mute)}
+.hl{outline:3px solid var(--acc)!important;outline-offset:2px;animation:pulse .35s ease-in-out 2}
+@keyframes pulse{50%{outline-offset:6px}}
+.cursor{position:absolute;left:0;top:0;width:26px;height:26px;pointer-events:none;z-index:5;transform:translate(40px,60px);transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .3s;opacity:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.cursor.on{opacity:1}.cursor.click circle{animation:ring .35s ease-out}
+@keyframes ring{from{r:2;opacity:1}to{r:14;opacity:0}}
+@media(prefers-reduced-motion:reduce){.hl{animation:none}.loop div{transition:none}.cursor{transition:none}}
+/* sees panel */
+details.sees{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+details.sees summary{min-height:44px;display:flex;align-items:center;padding:0 12px;cursor:pointer;font-weight:500}
+details.sees pre{margin:0;padding:0 12px 12px;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+/* log */
+.log ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.log li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.log li .n{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:12px;font-weight:700}
+.log li small{display:block;color:var(--mute);font-size:13px}
+.log li.warn{border-color:var(--acc)}.log li.warn .n{border-color:var(--acc);color:var(--acc)}
+.log li.bad .n{border-color:#d33;color:#d33}
+.result{margin-top:10px;padding:12px;border-radius:10px;font-weight:500;background:var(--card);border:2px solid var(--line)}
+.result.good{border-color:var(--ok)}.result.warn{border-color:var(--acc)}
+.empty{color:var(--mute);font-size:14px}
+/* how it works */
+.how ol{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.how li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;font-size:15px}
+.how li b{display:block}.how .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:12px;font-weight:700}
+.how p{font-size:14px;color:var(--mute);margin:12px 0 0}
+.how a{color:inherit}
+/* approval */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.box{width:min(420px,100%);background:var(--win);border-radius:14px;padding:18px;border-top:6px solid var(--acc)}
+.box h2{font-size:20px;margin:0 0 6px}
+.box p{margin:0 0 10px}
+.code{font-size:40px;font-weight:700;letter-spacing:.08em;color:var(--acc);text-align:center;margin:6px 0}
+.box input{width:100%;min-height:48px;font-size:22px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.box .row .btn{flex:1}
+</style></head><body>
+<header class="top"><b>deskpilot playground</b><span>simulated computer · nothing real is touched</span></header>
+<div class="wrap">
+
+<section class="ask">
+  <h1>Watch an AI use a computer</h1>
+  <p class="lede">Give the simulated computer a task. The AI looks at the screen, takes one step at a time, and stops to ask you before anything risky.</p>
+  <textarea id="goal" placeholder="e.g. Work out 12 × 7 on the calculator" aria-label="Task"></textarea>
+  <div class="row">
+    <button class="btn go" id="run" type="button">Run task</button>
+    <button class="btn stop" id="stop" type="button" hidden>Stop</button>
+    <button class="btn mic" id="mic" type="button" hidden aria-label="Speak the task">🎤</button>
+    <button class="btn" id="demo" type="button">Watch a demo</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="row">
+    <label class="sel">Safety
+      <select id="mode">
+        <option value="risky">Ask when it matters</option>
+        <option value="every">Ask every step</option>
+        <option value="dry_run">Dry run (change nothing)</option>
+      </select>
+    </label>
+    <label class="sel">Brain
+      <select id="brainSel">
+        <option value="claude">Claude (real AI)</option>
+        <option value="offline">Offline demo</option>
+      </select>
+    </label>
+  </div>
+  <p class="brain" id="brainNote">Checking whether Claude is available…</p>
+</section>
+
+<section class="stage">
+  <div class="loop" id="loop">
+    <div data-s="look">Look<small>read screen</small></div>
+    <div data-s="think">Think<small>pick 1 step</small></div>
+    <div data-s="safe">Safety<small>risky?</small></div>
+    <div data-s="act">Act<small>click / type</small></div>
+    <div data-s="check">Check<small>did it work?</small></div>
+  </div>
+  <p class="say" id="say">Idle. Pick a task or tap the computer yourself.</p>
+  <div class="screen">
+    <div class="bar"><i></i><span id="appName">Calculator</span></div>
+    <div class="desk"><div class="win" id="win"></div></div>
+    <div class="dock" id="dock"></div>
+    <svg class="cursor" id="cursor" viewBox="0 0 26 26" aria-hidden="true"><circle cx="4" cy="3" r="0" fill="none" stroke="#ff4f00" stroke-width="3"/><path d="M3 2l0 19 5-5 3.5 8 3-1.3-3.5-7.7 7 0z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>
+  </div>
+  <details class="sees"><summary>What the AI sees right now</summary><pre id="sees"></pre></details>
+</section>
+
+<section class="log">
+  <h2>Steps</h2>
+  <ol id="log"><li class="empty" style="display:block;border:0;background:none;padding:0">No steps yet.</li></ol>
+  <div class="result" id="result" hidden></div>
+  <div class="row"><button class="btn" id="reset" type="button">Reset the computer</button></div>
+</section>
+
+<section class="how">
+  <h2>How it works</h2>
+  <ol>
+    <li><span class="n">1</span><div><b>Look</b>It reads the screen as a list of buttons and fields. Field contents and passwords are left out.</div></li>
+    <li><span class="n">2</span><div><b>Think</b>The AI gets your task, the steps so far and that list, and answers with exactly one action, like "click 7".</div></li>
+    <li><span class="n">3</span><div><b>Safety check</b>Sending, deleting, signing in, paying or running commands stop and ask you. You approve by typing the number shown.</div></li>
+    <li><span class="n">4</span><div><b>Act</b>It does that one action. The target flashes orange first so you can see it.</div></li>
+    <li><span class="n">5</span><div><b>Check</b>It looks again. If nothing changes three times in a row, it stops so you can look. Stop ends it at once (or press Esc twice).</div></li>
+  </ol>
+  <p>The real version does exactly this on your Mac or Windows PC: <a href="https://github.com/sirnoble-byte/deskpilot">github.com/sirnoble-byte/deskpilot</a></p>
+</section>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="box">
+    <h2 id="mt">Allow this step?</h2>
+    <p id="mWhat"></p>
+    <p class="note" id="mWhy"></p>
+    <div class="code" id="mCode"></div>
+    <input id="mIn" inputmode="numeric" autocomplete="off" aria-label="Type the number to allow">
+    <div class="row"><button class="btn" id="mNo" type="button">Deny</button><button class="btn go" id="mYes" type="button">Allow</button></div>
+  </div>
+</div>
+
+<script>{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const APPS = {calc:{label:'Calculator',ic:'🧮'}, mail:{label:'Mail',ic:'✉️'}, files:{label:'Files',ic:'📁'}, signin:{label:'Sign in',ic:'🔑'}};
+const KEYS = ['7','8','9','÷','4','5','6','×','1','2','3','-','C','0','=','+'];
+const TASKS = [
+  ['Calculator', 'Work out 12 × 7 on the calculator'],
+  ['Email', 'Email Sam that I am running 10 minutes late'],
+  ['Delete', 'Delete old_notes.txt'],
+  ['Sign in', 'Sign in to my account'],
+];
+let S;
+function fresh(){ return {app:'calc', focus:null,
+  calc:{expr:'', display:'0'},
+  mail:{view:'inbox', to:'', subject:'', body:'', sent:[]},
+  files:['old_notes.txt','taxes_2025.pdf','photo.jpg'], trash:[],
+  signin:{email:'', pw:'hunter2', status:'Not signed in'} }; }
+S = fresh();
+
+/* ---------- the simulated computer ---------- */
+function calc(expr){
+  const t = expr.replace(/×/g,'*').replace(/÷/g,'/').match(/\d+(\.\d+)?|[-+*/]/g) || [];
+  const nums=[], ops=[], P={'+':1,'-':1,'*':2,'/':2};
+  const ap=()=>{const b=nums.pop(),a=nums.pop(),o=ops.pop();nums.push(o==='+'?a+b:o==='-'?a-b:o==='*'?a*b:a/b)};
+  for(const x of t){ if(/\d/.test(x)) nums.push(parseFloat(x)); else { while(ops.length&&P[ops.at(-1)]>=P[x]) ap(); ops.push(x);} }
+  while(ops.length) ap();
+  const v = nums[0];
+  return (v===undefined||!isFinite(v)) ? 'Error' : String(Math.round(v*1e8)/1e8);
+}
+function press(k){
+  const c=S.calc;
+  if(k==='C'){c.expr='';c.display='0';}
+  else if(k==='='){c.display=calc(c.expr);c.expr='';}
+  else {c.expr+=k;c.display=c.expr;}
+}
+function openApp(a){ S.app=a; S.focus=null; }
+function tree(){
+  const t=[];
+  for(const [k,a] of Object.entries(APPS)) t.push({k:'dock:'+k, role:'dock item', name:a.label, run:()=>openApp(k)});
+  if(S.app==='calc'){
+    t.push({k:'calc:display', role:'text', name:'Display', value:S.calc.display});
+    for(const key of KEYS) t.push({k:'calc:'+key, role:'button', name:key, run:()=>press(key)});
+  } else if(S.app==='mail'){
+    const m=S.mail;
+    if(m.view==='inbox'){
+      t.push({k:'mail:new', role:'button', name:'New message', run:()=>{m.view='compose';m.to=m.subject=m.body='';S.focus='mail:to';}});
+      t.push({k:'mail:in1', role:'text', name:'From Sam: Lunch tomorrow?'});
+      t.push({k:'mail:in2', role:'text', name:'From Bank: Your statement is ready'});
+      m.sent.forEach((s,i)=>t.push({k:'mail:sent'+i, role:'text', name:`Sent to ${s.to}: ${s.subject}`}));
+    } else {
+      t.push({k:'mail:to', role:'edit', name:'To', editable:true, value:m.to, set:v=>m.to=v});
+      t.push({k:'mail:subject', role:'edit', name:'Subject', editable:true, value:m.subject, set:v=>m.subject=v});
+      t.push({k:'mail:body', role:'edit', name:'Message', editable:true, value:m.body, set:v=>m.body=v});
+      t.push({k:'mail:send', role:'button', name:'Send', run:sendMail});
+      t.push({k:'mail:cancel', role:'button', name:'Discard draft', run:()=>{m.view='inbox';S.focus=null;}});
+    }
+  } else if(S.app==='files'){
+    for(const f of S.files){
+      t.push({k:'files:f:'+f, role:'text', name:f});
+      t.push({k:'files:del:'+f, role:'button', name:'Delete '+f, run:()=>{S.files=S.files.filter(x=>x!==f);S.trash.push(f);}});
+    }
+    t.push({k:'files:trash', role:'text', name:'Trash', value:S.trash.length+' item(s)'});
+  } else if(S.app==='signin'){
+    const s=S.signin;
+    t.push({k:'signin:email', role:'edit', name:'Email', editable:true, value:s.email, set:v=>s.email=v});
+    t.push({k:'signin:pw', role:'edit', name:'Password', editable:true, is_password:true, value:s.pw, set:v=>s.pw=v});
+    t.push({k:'signin:go', role:'button', name:'Sign in', run:()=>{s.status = s.email&&s.pw ? 'Signed in as '+s.email : 'Enter your email first';}});
+    t.push({k:'signin:status', role:'text', name:'Status', value:s.status});
+  }
+  return t;
+}
+function sendMail(){
+  const m=S.mail;
+  if(!m.to){ return {ok:false,error:'Add who it is to first'}; }
+  m.sent.push({to:m.to, subject:m.subject||'(no subject)'}); m.view='inbox'; S.focus=null;
+}
+function item(k){ return tree().find(x=>x.k===k); }
+function render(){
+  $('appName').textContent = APPS[S.app].label;
+  $('dock').innerHTML = Object.entries(APPS).map(([k,a])=>`<button type="button" data-k="dock:${k}" class="${S.app===k?'act':''}"><span class="ic">${a.ic}</span>${a.label}</button>`).join('');
+  const fld=(k,label,big)=>{const it=item(k);const shown=it.is_password?'•'.repeat(it.value.length):esc(it.value);
+    return `<label class="fld ${S.focus===k?'focus':''}" data-k="${k}"><span>${label}</span><div class="${big?'big':''}">${shown||'&nbsp;'}</div></label>`;};
+  let h='';
+  if(S.app==='calc'){
+    h=`<h3>Calculator</h3><div class="disp" data-k="calc:display">${esc(S.calc.display)}</div><div class="keys">${KEYS.map(k=>`<button type="button" data-k="calc:${k}" class="${/[÷×\-+=]/.test(k)?'op':''}">${k}</button>`).join('')}</div>`;
+  } else if(S.app==='mail'){
+    const m=S.mail;
+    h = m.view==='inbox'
+      ? `<h3>Mail · Inbox</h3><ul class="list"><li>From Sam: Lunch tomorrow?</li><li>From Bank: Your statement is ready</li></ul>${m.sent.length?`<h3>Sent</h3><ul class="list">${m.sent.map(s=>`<li>To ${esc(s.to)}: ${esc(s.subject)}</li>`).join('')}</ul>`:''}<button class="wbtn" type="button" data-k="mail:new">New message</button>`
+      : `<h3>Mail · New message</h3>${fld('mail:to','To')}${fld('mail:subject','Subject')}${fld('mail:body','Message',1)}<div class="row"><button class="wbtn" type="button" data-k="mail:send">Send</button><button class="wbtn alt" type="button" data-k="mail:cancel">Discard draft</button></div>`;
+  } else if(S.app==='files'){
+    h=`<h3>Files</h3><ul class="list">${S.files.map(f=>`<li>${esc(f)} <button class="del" type="button" data-k="files:del:${esc(f)}">Delete</button></li>`).join('')||'<li><small>No files</small></li>'}</ul><p class="note">Trash: ${S.trash.length} item(s)${S.trash.length?' · '+esc(S.trash.join(', ')):''}</p>`;
+  } else {
+    h=`<h3>Sign in</h3>${fld('signin:email','Email')}${fld('signin:pw','Password (saved by you)')}<button class="wbtn" type="button" data-k="signin:go">Sign in</button><p class="note">${esc(S.signin.status)}</p>`;
+  }
+  $('win').innerHTML=h;
+  $('sees').textContent = treeText(observe().ui_tree);
+}
+/* you can use the computer yourself too */
+$('win').parentElement.parentElement.addEventListener('click', e=>{
+  const el=e.target.closest('[data-k]'); if(!el||running) return;
+  const it=item(el.dataset.k); if(!it) return;
+  if(it.editable){ S.focus=it.k; } else if(it.run){ it.run(); }
+  render();
+});
+
+/* ---------- deskpilot's rules, ported from the Python code ---------- */
+const ACTIONS=['click','double_click','right_click','type_text','key_combo','scroll','open_app','wait','ask_user','done','run_shell'];
+const SENSITIVE=/pass(word|code|phrase)?|\bpin\b|otp|one.?time|secret|token|api.?key|card.?(number|no)|\bcvv\b|\bcvc\b|security code|\bssn\b|\biban\b/i;
+const RISKY=/\b(send|post|publish|reply|share|pay|purchase|buy|order|checkout|delete|remove|erase|trash|wipe|empty|format|reset|uninstall|install|submit|confirm|accept|agree|transfer|sign in|log ?in|sign up|log ?out|upload)\b/i;
+let lastMap={};
+function observe(){
+  const t=tree(); lastMap={};
+  const ui=t.map((x,i)=>{const id='e'+(i+1); lastMap[id]=x.k;
+    const o={id, role:x.role, name:x.name};
+    if(x.editable) o.editable=true;
+    if(x.is_password) o.is_password=true;
+    if(S.focus===x.k) o.focused=true;
+    if('value' in x && !x.editable && !SENSITIVE.test(x.name)) o.value=x.value;   // field contents never leave
+    return o;});
+  return {platform:'playground', active_app:APPS[S.app].label, ui_tree:ui};
+}
+function treeText(ui){ return ui.map(e=>`${e.id} ${e.role} "${e.name}"${'value' in e?` value="${e.value}"`:''}${e.is_password?' [password field: contents hidden]':e.editable?' [field: contents hidden]':''}${e.focused?' [focused]':''}`).join('\n'); }
+function fingerprint(){ return JSON.stringify([S.app,S.focus,tree().map(x=>[x.k,x.value])]); }
+function parseAction(v){
+  if(typeof v==='string'){ const m=v.match(/\{[\s\S]*\}/); if(!m) throw new Error('no JSON in answer'); v=JSON.parse(m[0]); }
+  if(!v||!ACTIONS.includes(v.action)) throw new Error('unknown action '+(v&&v.action));
+  if(['click','double_click','right_click'].includes(v.action)&&!v.target) throw new Error('click needs a target');
+  if(v.action==='type_text'&&typeof v.text!=='string') throw new Error('type_text needs text');
+  if(v.action==='open_app'&&!v.name) throw new Error('open_app needs a name');
+  if(v.action==='key_combo'&&!Array.isArray(v.keys)) throw new Error('key_combo needs keys');
+  return v;
+}
+function describe(a, el){
+  const n = el ? `"${el.name}"` : a.target;
+  switch(a.action){
+    case 'click': case 'double_click': return `Click ${n}`;
+    case 'right_click': return `Right-click ${n}`;
+    case 'type_text': return `Type ${a.text.length} characters${el?` into ${n}`:''}`;
+    case 'key_combo': return 'Press '+a.keys.join('+');
+    case 'open_app': return `Open ${a.name}`;
+    case 'run_shell': return 'Run a command';
+    case 'wait': return 'Wait a moment';
+    case 'scroll': return 'Scroll';
+    default: return a.action;
+  }
+}
+function classify(a, el){
+  if(a.action==='run_shell') return 'it runs a command on the computer';
+  if(a.action==='type_text' && el && (el.is_password||SENSITIVE.test(el.name))) return 'it types into a password field';
+  if(['click','double_click'].includes(a.action) && el && RISKY.test(el.name)) return `"${el.name}" can't easily be undone`;
+  if(a.action==='key_combo'){const k=a.keys.map(x=>x.toLowerCase()); if(k.includes('enter')&&(k.includes('ctrl')||k.includes('cmd'))) return 'this key combination usually sends';}
+  if(a.risk==='high') return a.reason || 'the AI marked this step as risky';
+  return '';
+}
+function act(a){
+  const k = a.target ? lastMap[a.target] : null;
+  const it = k ? item(k) : null;
+  if(a.target && !it) return {ok:false, error:'there is no '+a.target+' on the screen now'};
+  switch(a.action){
+    case 'click': case 'double_click': case 'right_click':
+      if(it.editable){ S.focus=it.k; return {ok:true}; }
+      if(it.run){ const r=it.run(); return r||{ok:true}; }
+      return {ok:true, note:'nothing happened'};
+    case 'type_text': {
+      if(it){ if(!it.editable) return {ok:false,error:'that is not a text field'}; S.focus=it.k; }
+      const f = S.focus && item(S.focus);
+      if(!f||!f.editable) return {ok:false,error:'no text field is selected'};
+      f.set(f.value + a.text); return {ok:true};
+    }
+    case 'key_combo': {
+      const keys=a.keys.map(x=>x.toLowerCase());
+      if(S.app==='mail'&&S.mail.view==='compose'&&keys.includes('enter')&&(keys.includes('ctrl')||keys.includes('cmd'))) return sendMail()||{ok:true};
+      return {ok:true};
+    }
+    case 'open_app': {
+      const want=a.name.toLowerCase(); const hit=Object.entries(APPS).find(([k,v])=>want.includes(v.label.toLowerCase())||v.label.toLowerCase().includes(want)||want.includes(k));
+      if(!hit) return {ok:false,error:'no app called '+a.name+' (apps: Calculator, Mail, Files, Sign in)'};
+      openApp(hit[0]); return {ok:true};
+    }
+    case 'run_shell': return {ok:false, error:'there is no command line in the playground'};
+    default: return {ok:true};
+  }
+}
+
+/* ---------- the brain ---------- */
+const SYSTEM = `You control a simulated computer for the user, one step at a time.
+You get the goal, the steps so far, and the current screen as a list of UI elements
+(id, role, name, sometimes a value). Text field contents are hidden from you on purpose.
+Apps: Calculator, Mail, Files, Sign in (switch with open_app or the dock items).
+
+Answer with exactly ONE JSON object and nothing else, one of:
+{"action":"click","target":"e12","reason":"..."}
+{"action":"type_text","target":"e7","text":"hello","reason":"..."}   (appends to that field)
+{"action":"key_combo","keys":["ctrl","enter"],"reason":"..."}
+{"action":"open_app","name":"Mail","reason":"..."}
+{"action":"ask_user","question":"..."}      (when you need information from the user)
+{"action":"done","summary":"..."}           (when the goal is reached)
+Keep "reason" under 12 words. Add "risk":"high" to steps that send, delete, sign in or can't be undone.
+Never type passwords: a saved password is already filled in, or ask the user.
+Use the steps so far to know what you already typed. If the screen did not change, try something different.
+When the goal is done, answer done right away with a one-sentence summary.`;
+let sample=null;
+async function claudeBrain(goal, obs, history, signal){
+  const steps = history.length ? history.map(h=>JSON.stringify(h)).join('\n') : '(none yet)';
+  const prompt = `${SYSTEM}\n\nGoal: ${goal}\nActive app: ${obs.active_app}\n\nSteps so far:\n${steps}\n\nUI elements:\n${treeText(obs.ui_tree)}`;
+  return await sample.json(prompt, {signal, modelTier:'default'});
+}
+function offlinePlan(goal){
+  const g=goal.toLowerCase(); const q=[];
+  const m=goal.match(/(\d+(?:\.\d+)?)\s*([x×*+\-\/÷])\s*(\d+(?:\.\d+)?)/i);
+  if(m){ const op={x:'×','*':'×','×':'×','+':'+','-':'-','/':'÷','÷':'÷'}[m[2].toLowerCase()];
+    q.push({action:'open_app',name:'Calculator',reason:'the task needs the calculator'},{click:'C',reason:'clear the display first'});
+    for(const ch of m[1]+op+m[3]) q.push({click:ch,reason:'enter the sum'});
+    q.push({click:'=',reason:'get the answer'},{action:'done',summary:'The calculator shows the answer.'});
+  } else if(/mail|email|message/.test(g)){
+    q.push({action:'open_app',name:'Mail',reason:'writing an email'},{click:'New message',reason:'start a new email'},
+      {type:'To',text:'sam@example.com',reason:'address it to Sam'},{type:'Subject',text:'Running late',reason:'short subject'},
+      {type:'Message',text:"Hi Sam, I'm running about 10 minutes late. Sorry!",reason:'write the message'},
+      {click:'Send',risk:'high',reason:'send it (needs your OK)'},{action:'done',summary:'Sent Sam an email saying you are running late.'});
+  } else if(/delete|remove|trash/.test(g)){
+    const f=(goal.match(/[\w-]+\.\w+/)||['old_notes.txt'])[0];
+    q.push({action:'open_app',name:'Files',reason:'the file is in Files'},{click:'Delete '+f,risk:'high',reason:'delete the file (needs your OK)'},{action:'done',summary:`Moved ${f} to the Trash.`});
+  } else if(/sign ?in|log ?in/.test(g)){
+    q.push({action:'open_app',name:'Sign in',reason:'open the sign-in screen'},{type:'Email',text:'me@example.com',reason:'fill in the email'},
+      {click:'Sign in',risk:'high',reason:'sign in (needs your OK)'},{action:'done',summary:'Signed in. The saved password was used without the AI ever seeing it.'});
+  } else q.push({action:'ask_user',question:'Offline demo only knows the four example tasks. Switch the brain to Claude for anything else.'});
+  return q;
+}
+function resolveStep(s, obs, dry){
+  if(s.action) return s;
+  const name = s.click ?? s.type;
+  const el = obs.ui_tree.find(e=>e.name===name);
+  if(!el && dry) return s.click!==undefined ? {action:'click',dryName:name,reason:s.reason,risk:s.risk} : {action:'type_text',dryName:name,text:s.text,reason:s.reason};
+  if(!el) return {action:'ask_user', question:`I can't find "${name}" on the screen.`};
+  return s.click!==undefined ? {action:'click',target:el.id,reason:s.reason,risk:s.risk} : {action:'type_text',target:el.id,text:s.text,reason:s.reason};
+}
+
+/* ---------- the loop (same as deskpilot/agent.py) ---------- */
+let running=false, stopFlag=false, abort=null, pendingDeny=null;
+function stage(s, text){
+  document.querySelectorAll('#loop div').forEach(d=>d.classList.toggle('now', d.dataset.s===s));
+  if(text!==undefined) $('say').textContent=text;
+}
+function addStep(n, text, why, cls){
+  const ol=$('log'); if(ol.querySelector('.empty')) ol.innerHTML='';
+  const li=document.createElement('li'); if(cls) li.className=cls;
+  li.innerHTML=`<span class="n">${n}</span><div><span class="t"></span><small></small></div>`;
+  li.querySelector('.t').textContent=text; li.querySelector('small').textContent=why||'';
+  ol.appendChild(li); if(matchMedia('(min-width:900px)').matches) li.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function finish(status, msg){
+  const r=$('result'); r.hidden=false; r.textContent=msg;
+  r.className='result '+(status==='done'?'good':'warn');
+  if(!matchMedia('(min-width:900px)').matches) setTimeout(()=>r.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'}),600);
+  stage(null, status==='done'?'Finished.':msg);
+  $('cursor').classList.remove('on');
+  running=false; $('run').hidden=false; $('stop').hidden=true; $('demo').disabled=false;
+}
+function flash(k){ const el=document.querySelector(`[data-k="${CSS.escape(k)}"]`); if(el){ el.classList.add('hl'); setTimeout(()=>el.classList.remove('hl'),800);} }
+async function moveCursor(k){
+  const el=document.querySelector(`[data-k="${CSS.escape(k)}"]`), scr=document.querySelector('.screen'), c=$('cursor');
+  if(!el) return;
+  const a=el.getBoundingClientRect(), b=scr.getBoundingClientRect();
+  c.classList.add('on');
+  c.style.transform=`translate(${a.left-b.left+a.width/2-3}px,${a.top-b.top+a.height/2-2}px)`;
+  await sleep(reduce?50:600);
+  c.classList.remove('click'); void c.getBBox(); c.classList.add('click');
+}
+async function typeOut(f, text){
+  const base=f.value;
+  for(let i=1;i<=text.length;i++){ f.set(base+text.slice(0,i)); render(); if(!reduce) await sleep(text.length>40?18:35); if(stopFlag) return false; }
+  return true;
+}
+function approve(what, why){
+  return new Promise(res=>{
+    const code=String(Math.floor(Math.random()*90)+10);
+    $('mWhat').textContent=what; $('mWhy').textContent='Why I am asking: '+why;
+    $('mCode').textContent=code; $('mIn').value=''; $('modal').hidden=false; setTimeout(()=>$('mIn').focus(),50);
+    const done=ok=>{ $('modal').hidden=true; $('mYes').onclick=$('mNo').onclick=null; pendingDeny=null; res(ok); };
+    pendingDeny=()=>done(false);
+    $('mNo').onclick=()=>done(false);
+    $('mYes').onclick=()=>{ if($('mIn').value.trim()===code) done(true); else { $('mIn').value=''; $('mIn').placeholder='Type '+code+' to allow'; } };
+    $('mIn').onkeydown=e=>{ if(e.key==='Enter') $('mYes').click(); };
+  });
+}
+async function runTask(goal){
+  if(running||!goal.trim()) return;
+  running=true; stopFlag=false; $('run').hidden=true; $('stop').hidden=false; $('demo').disabled=true;
+  $('log').innerHTML=''; $('result').hidden=true;
+  if(!matchMedia('(min-width:900px)').matches) document.querySelector('.stage').scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'});
+  const mode=$('mode').value, useClaude = $('brainSel').value==='claude' && sample;
+  const plan = useClaude ? null : offlinePlan(goal);
+  const history=[]; let unchanged=0, bad=0, lastDry=null, n=0;
+  try{
+    for(let step=1; step<=20; step++){
+      if(stopFlag) return finish('stopped','Stopped by you.');
+      stage('look', 'Looking at the screen…'); render(); const obs=observe(); await sleep(350);
+      stage('think', useClaude ? 'Asking Claude for the next step…' : 'Picking the next step…');
+      let a;
+      try{
+        abort=new AbortController();
+        a = useClaude ? parseAction(await claudeBrain(goal, obs, history, abort.signal)) : resolveStep(plan.shift()||{action:'done',summary:'Done.'}, obs, mode==='dry_run');
+        if(!useClaude) await sleep(400);
+      }catch(e){
+        if(stopFlag) return finish('stopped','Stopped by you.');
+        if(e&&e.code==='not_granted'){ sample=null; brainUI(); return finish('error','Claude access was not allowed. Switched to the offline demo; run again.'); }
+        if(e&&e.code==='rate_limited') return finish('error','Claude is busy (rate limit). Wait a minute, or use the offline demo.');
+        bad++; history.push({step, error:'invalid answer: '+(e.message||e)+'. Answer with one JSON action.'});
+        if(bad>=3) return finish('error','The AI gave 3 unusable answers in a row, so I stopped.'); continue;
+      }
+      bad=0;
+      if(stopFlag) return finish('stopped','Stopped by you.');
+      const el = a.target ? obs.ui_tree.find(e=>e.id===a.target) : (a.dryName ? {name:a.dryName, role:'button'} : null);
+      if(a.action==='done'){ return finish(mode==='dry_run'?'dry_run':'done', mode==='dry_run' ? 'Dry run finished. Nothing was changed.' : '✓ '+(a.summary||'Done.')); }
+      if(a.action==='ask_user'){ return finish('needs_user','The AI needs you: '+a.question); }
+      const what=describe(a, el), why=classify(a, el);
+      n++;
+      stage('safe', why ? 'This step is risky: '+why : 'Safety check: fine to go ahead.'); await sleep(300);
+      if(mode==='dry_run'){
+        const line='Would: '+what; if(line===lastDry) return finish('dry_run','Dry run finished. Nothing was changed.');
+        lastDry=line; addStep(n, line, (why?'⚠ needs approval: '+why+' · ':'')+(a.reason||''), why?'warn':'');
+        history.push({step, action:what, result:'not executed (dry run)'}); continue;
+      }
+      if(why || mode==='every'){
+        const ok = await approve(what, why || 'you asked to approve every step');
+        if(stopFlag) return finish('stopped','Stopped by you.');
+        if(!ok){ addStep(n, 'Declined: '+what, 'you said no', 'bad'); return finish('declined','You declined, so nothing more was done.'); }
+      }
+      stage('act', what+'…');
+      const k = a.target && lastMap[a.target];
+      if(k){ await moveCursor(k); flash(k); await sleep(250); }
+      else if(a.action==='open_app'){ const d=Object.entries(APPS).find(([x,v])=>a.name.toLowerCase().includes(v.label.toLowerCase())); if(d){ await moveCursor('dock:'+d[0]); flash('dock:'+d[0]); await sleep(250);} }
+      const before=fingerprint();
+      let r;
+      if(a.action==='type_text'){
+        const it = k && item(k);
+        if(it && it.editable){ S.focus=it.k; render(); await typeOut(item(it.k), a.text); r={ok:true}; }
+        else r=act(a);
+      } else r=act(a);
+      render();
+      addStep(n, what + (r.ok===false?' (failed)':''), r.ok===false ? r.error : (a.reason||''), why?'warn':(r.ok===false?'bad':''));
+      stage('check', 'Checking what changed…'); await sleep(350);
+      const changed = fingerprint()!==before;
+      const h={step, action:what, ok:r.ok!==false, screen_changed:changed}; if(a.action==='type_text') h.typed=a.text; if(r.error) h.error=r.error;
+      history.push(h);
+      unchanged = changed ? 0 : unchanged+1;
+      if(unchanged>=3) return finish('stuck','The screen stopped changing after 3 steps, so I paused.');
+    }
+    finish('max_steps','Paused after 20 steps.');
+  } finally { abort=null; }
+}
+function stop(){ if(!running) return; stopFlag=true; abort?.abort(); pendingDeny?.(); stage(null,'Stopping…'); }
+
+/* ---------- controls ---------- */
+$('chips').innerHTML = TASKS.map((t,i)=>`<button class="chip" type="button" data-i="${i}">${t[0]}</button>`).join('');
+$('chips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b||running) return; $('goal').value=TASKS[b.dataset.i][1]; $('goal').dispatchEvent(new Event('input',{bubbles:true})); runTask($('goal').value); });
+$('run').addEventListener('click', ()=>runTask($('goal').value));
+$('goal').addEventListener('keydown', e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); runTask($('goal').value);} });
+$('stop').addEventListener('click', stop);
+$('demo').addEventListener('click', ()=>{ if(running) return; $('brainSel').value='offline'; brainUI(); $('goal').value=TASKS[1][1]; runTask($('goal').value); });
+$('reset').addEventListener('click', ()=>{ if(running) return; S=fresh(); render(); $('log').innerHTML='<li class="empty" style="display:block;border:0;background:none;padding:0">No steps yet.</li>'; $('result').hidden=true; stage(null,'Computer reset.'); });
+$('brainSel').addEventListener('change', brainUI);
+let lastEsc=0;
+addEventListener('keydown', e=>{ if(e.key!=='Escape') return; const t=performance.now(); if(t-lastEsc<1000) stop(); lastEsc=t; });
+function brainUI(){
+  const note=$('brainNote');
+  if(!sample){ $('brainSel').value='offline'; $('brainSel').options[0].disabled=true;
+    note.innerHTML='<b>Offline demo.</b> Claude isn\u2019t available in this view, so a script plays the four example tasks.'; return; }
+  $('brainSel').options[0].disabled=false;
+  note.innerHTML = $('brainSel').value==='claude' ? '<b>Claude</b> decides every step, live. It may ask your permission the first time.' : '<b>Offline demo:</b> a script plays the four example tasks.';
+}
+render();
+
+/* ---------- capabilities: Claude as the brain, voice input ---------- */
+(async()=>{
+  const use = window.claude?.use;
+  sample = use ? await use('sample').catch(()=>null) : null;
+  if(sample) $('brainSel').value='claude';
+  brainUI();
+  const dict = use ? await use('dictation').catch(()=>null) : null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic=$('mic'); let rec=null, listening=false;
+  if(!dict && !SR) return;
+  mic.hidden=false;
+  const setOn=on=>{ listening=on; mic.classList.toggle('on',on); mic.setAttribute('aria-label', on?'Stop listening':'Speak the task'); };
+  if(dict){
+    let base='';
+    dict.onPartial(({text})=>{ $('goal').value=(base+' '+text).trim(); });
+    dict.onFinal(({text})=>{ base=(base+' '+text).trim(); $('goal').value=base; });
+    dict.onState(({state})=>setOn(state==='listening'));
+    mic.addEventListener('click', ()=>{ if(listening){ dict.stop(); return; } base=''; $('goal').value=''; dict.start().catch(e=>{ if(e?.code==='not_granted') mic.hidden=true; }); });
+  } else {
+    mic.addEventListener('click', ()=>{
+      if(listening){ rec?.stop(); return; }
+      rec=new SR(); rec.lang=navigator.language||'en-US'; rec.interimResults=true;
+      rec.onresult=e=>{ $('goal').value=Array.from(e.results).map(r=>r[0].transcript).join(''); };
+      rec.onerror=e=>{ if(e.error==='not-allowed'||e.error==='audio-capture'){ mic.hidden=true; $('say').textContent='Voice input isn\u2019t available here; type the task instead.'; } };
+      rec.onend=()=>setOn(false);
+      try{ rec.start(); setOn(true); }catch{ setOn(false); }
+    });
+  }
+})();
+}</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#goal,#mode').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>

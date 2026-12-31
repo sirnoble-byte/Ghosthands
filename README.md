@@ -41,6 +41,15 @@ neither Hermes nor the model can approve a risky step for you.
 | Hotkey + floating bar, tray icon, pause when you touch the mouse | not started |
 | Signed installers | not started |
 
+## Try it in your browser (phone works too)
+
+[`docs/index.html`](docs/index.html) is a self-contained playground: a simulated computer
+(Calculator, Mail, Files, Sign in) that the agent drives while you watch each stage of the loop,
+see exactly what the AI is given, and approve risky steps. Open the file in any browser, or turn on
+GitHub Pages (Settings > Pages > Deploy from branch `main`, folder `/docs`) to get a link you can
+open in Safari. Outside Claude it runs a scripted demo of four example tasks; inside Claude, Claude
+can be the brain for any task.
+
 ## Try it in 10 seconds (no real desktop needed)
 
 ```bash
@@ -169,6 +178,7 @@ deskpilot/
   mcp_server.py   MCP tools for Hermes and other agents
   backends/       windows.py, mac.py, fake.py (simulated desktop), _common.py
 tests/            unit + end-to-end tests (real hub, real client, simulated desktop)
+docs/index.html   browser playground (simulated computer, runs anywhere)
 ```
 
 ## Credits
