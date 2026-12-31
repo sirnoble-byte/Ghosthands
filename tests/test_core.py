@@ -1,8 +1,8 @@
 import pytest
 
-from deskpilot.protocol import ActionError, describe, parse_action
-from deskpilot.redact import redact_observation
-from deskpilot.safety import Mode, classify, needs_approval
+from ghosthands.protocol import ActionError, describe, parse_action
+from ghosthands.redact import redact_observation
+from ghosthands.safety import Mode, classify, needs_approval
 
 
 def test_parse_valid_and_wrapped():

@@ -1,4 +1,4 @@
-# deskpilot
+# Ghosthands
 
 A private, open-source desktop agent. You (or another agent such as Hermes) give it a task;
 it looks at your screen, clicks and types one step at a time, and asks you before anything risky.
@@ -8,7 +8,7 @@ it looks at your screen, clicks and types one step at a time, and asks you befor
           │  MCP (stdio or HTTP)
           ▼
  ┌──────────── server (your VPS) ───────────┐
- │  deskpilot mcp                            │
+ │  ghosthands mcp                            │
  │   agent loop → model (Ollama or cloud)    │
  │   safety gate · password redaction        │
  │   hub (WebSocket, shared token)           │
@@ -16,7 +16,7 @@ it looks at your screen, clicks and types one step at a time, and asks you befor
                  │  WireGuard-encrypted via Headscale / Tailscale
  ┌───────────────┴───────────┐   ┌───────────────────────────┐
  │ Windows laptop            │   │ Mac                       │
- │ deskpilot client          │   │ deskpilot client          │
+ │ ghosthands client          │   │ ghosthands client          │
  │ screen + UI tree, clicks, │   │ screen + AX tree, clicks, │
  │ approvals, Esc Esc = stop │   │ approvals, Esc Esc = stop │
  └───────────────────────────┘   └───────────────────────────┘
@@ -55,7 +55,7 @@ can be the brain for any task.
 ```bash
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-deskpilot demo        # real hub + client + agent loop, simulated calculator, scripted model
+ghosthands demo        # real hub + client + agent loop, simulated calculator, scripted model
 pytest -q             # 26 tests
 ```
 
@@ -63,19 +63,19 @@ pytest -q             # 26 tests
 
 ### 1. Make a shared token (once)
 ```bash
-deskpilot token
+ghosthands token
 ```
-Use the same value as `DESKPILOT_TOKEN` on the server and on every computer.
+Use the same value as `GHOSTHANDS_TOKEN` on the server and on every computer.
 
 ### 2. Server (VPS)
 ```bash
 pip install -e ".[server]"
-export DESKPILOT_TOKEN=...                       # from step 1
-export DESKPILOT_MODEL_URL=http://localhost:11434/v1   # Ollama on the VPS (or any OpenAI-compatible API)
-export DESKPILOT_MODEL=qwen2.5vl:7b
-deskpilot serve --hub-host 100.64.0.1            # your VPS's Headscale/Tailscale IP: `tailscale ip -4`
+export GHOSTHANDS_TOKEN=...                       # from step 1
+export GHOSTHANDS_MODEL_URL=http://localhost:11434/v1   # Ollama on the VPS (or any OpenAI-compatible API)
+export GHOSTHANDS_MODEL=qwen2.5vl:7b
+ghosthands serve --hub-host 100.64.0.1            # your VPS's Headscale/Tailscale IP: `tailscale ip -4`
 ```
-`serve` gives you a `task>` prompt. With Hermes, use `deskpilot mcp` instead (below).
+`serve` gives you a `task>` prompt. With Hermes, use `ghosthands mcp` instead (below).
 
 A 7B vision model needs about 16 GB of RAM on the VPS; without a GPU expect slow steps.
 If Hermes drives with `look`/`do`, Hermes's own model does the thinking and you don't need Ollama at all.
@@ -87,8 +87,8 @@ If Hermes drives with `look`/`do`, Hermes's own model does the thinking and you 
    py -m venv .venv
    .venv\Scripts\activate
    pip install -e ".[windows]"
-   $env:DESKPILOT_TOKEN = "..."
-   deskpilot client --hub ws://100.64.0.1:8765
+   $env:GHOSTHANDS_TOKEN = "..."
+   ghosthands client --hub ws://100.64.0.1:8765
    ```
 Run it as a normal user, **not** as administrator. Antivirus may warn about an app that moves the
 mouse and types. Windows won't let it click into admin windows or UAC prompts; it will ask you instead.
@@ -97,15 +97,15 @@ mouse and types. Windows won't let it click into admin windows or UAC prompts; i
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[mac]"
-export DESKPILOT_TOKEN=...
-deskpilot client --hub ws://100.64.0.1:8765
+export GHOSTHANDS_TOKEN=...
+ghosthands client --hub ws://100.64.0.1:8765
 ```
 macOS will ask for **Accessibility** and **Screen Recording** in System Settings > Privacy & Security.
 Turn them on for the app you run this from (Terminal, iTerm or VS Code) and restart that app.
-macOS blocks typing into password fields; deskpilot asks you to type passwords yourself.
+macOS blocks typing into password fields; ghosthands asks you to type passwords yourself.
 
 ### Everything on one computer (no VPS)
-Run `deskpilot serve` in one terminal and `deskpilot client` in another, with Ollama on the same machine.
+Run `ghosthands serve` in one terminal and `ghosthands client` in another, with Ollama on the same machine.
 
 ## Connect Hermes
 
@@ -114,13 +114,13 @@ Add this to `~/.hermes/config.yaml` on the machine where Hermes runs, then `/rel
 
 ```yaml
 mcp_servers:
-  deskpilot:
-    command: /path/to/deskpilot/.venv/bin/deskpilot
+  ghosthands:
+    command: /path/to/ghosthands/.venv/bin/ghosthands
     args: ["mcp", "--hub-host", "100.64.0.1"]
     env:
-      DESKPILOT_TOKEN: "..."
-      DESKPILOT_MODEL_URL: "http://localhost:11434/v1"
-      DESKPILOT_MODEL: "qwen2.5vl:7b"
+      GHOSTHANDS_TOKEN: "..."
+      GHOSTHANDS_MODEL_URL: "http://localhost:11434/v1"
+      GHOSTHANDS_MODEL: "qwen2.5vl:7b"
     timeout: 900          # tasks can take minutes
 ```
 
@@ -129,12 +129,12 @@ Hermes then has these tools:
 | Tool | What it does |
 |---|---|
 | `status` | connected computers, running task, model, default mode |
-| `run_task(goal, mode, desktop)` | deskpilot's own model carries out the whole task |
+| `run_task(goal, mode, desktop)` | ghosthands's own model carries out the whole task |
 | `look(desktop, screenshot)` | Hermes sees the screen: UI elements with ids, plus a screenshot |
 | `do(action, desktop, mode)` | Hermes performs one action, e.g. `{"action":"click","target":"e12"}` |
 | `stop()` | stop at once |
 
-If Hermes runs on another machine than deskpilot, use `deskpilot mcp --transport http --http-host 100.64.0.1`
+If Hermes runs on another machine than ghosthands, use `ghosthands mcp --transport http --http-host 100.64.0.1`
 and point Hermes at `http://100.64.0.1:8000/mcp` (over the tailnet only).
 
 ## Safety
@@ -155,19 +155,19 @@ and point Hermes at `http://100.64.0.1:8000/mcp` (over the tailnet only).
 
 | Variable | Default | Where |
 |---|---|---|
-| `DESKPILOT_TOKEN` | (required) | server and clients |
-| `DESKPILOT_MODEL_URL` | `http://localhost:11434/v1` | server |
-| `DESKPILOT_MODEL` | `qwen2.5vl:7b` | server |
-| `DESKPILOT_MODEL_KEY` | none | server, for cloud APIs |
-| `DESKPILOT_VISION` | `1` (send screenshots) | server |
-| `DESKPILOT_MODE` | `risky` | server |
-| `DESKPILOT_HUB_HOST` / `_PORT` | `127.0.0.1` / `8765` | server |
-| `DESKPILOT_HUB` | `ws://127.0.0.1:8765` | clients |
+| `GHOSTHANDS_TOKEN` | (required) | server and clients |
+| `GHOSTHANDS_MODEL_URL` | `http://localhost:11434/v1` | server |
+| `GHOSTHANDS_MODEL` | `qwen2.5vl:7b` | server |
+| `GHOSTHANDS_MODEL_KEY` | none | server, for cloud APIs |
+| `GHOSTHANDS_VISION` | `1` (send screenshots) | server |
+| `GHOSTHANDS_MODE` | `risky` | server |
+| `GHOSTHANDS_HUB_HOST` / `_PORT` | `127.0.0.1` / `8765` | server |
+| `GHOSTHANDS_HUB` | `ws://127.0.0.1:8765` | clients |
 
 ## Project layout
 
 ```
-deskpilot/
+ghosthands/
   agent.py        the loop: look → model → safety gate → act → check
   safety.py       risk rules and approval modes
   redact.py       strips field contents and passwords
@@ -185,7 +185,7 @@ docs/index.html   browser playground (simulated computer, runs anywhere)
 
 Ideas from [OpenSky](https://github.com/saadkamal/opensky) (MIT) and
 [openSkydive](https://github.com/ThinkFlowLab/openSkydive) (Apache-2.0). No code was copied from them.
-deskpilot is an independent project, not affiliated with OpenAI.
+ghosthands is an independent project, not affiliated with OpenAI.
 
 ## License
 

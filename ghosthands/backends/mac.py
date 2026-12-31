@@ -38,7 +38,7 @@ class MacBackend(Backend):
         if not AS.AXIsProcessTrusted():
             raise PermissionError(
                 "Accessibility permission is missing. Open System Settings > Privacy & Security > "
-                "Accessibility and turn it on for the app you run deskpilot from (e.g. Terminal), then restart it."
+                "Accessibility and turn it on for the app you run ghosthands from (e.g. Terminal), then restart it."
             )
         self.input = Input(mac=True)
         self.frame: Frame | None = None

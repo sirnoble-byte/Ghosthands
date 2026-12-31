@@ -1,4 +1,4 @@
-"""Command line: deskpilot mcp | serve | client | run | demo | token"""
+"""Command line: ghosthands mcp | serve | client | run | demo | token"""
 from __future__ import annotations
 
 import argparse
@@ -19,11 +19,11 @@ def _setup_logging(verbose: bool) -> None:
 
 
 def _token(required_for_host: str) -> str:
-    tok = os.environ.get("DESKPILOT_TOKEN", "")
+    tok = os.environ.get("GHOSTHANDS_TOKEN", "")
     if not tok:
-        sys.exit("Set DESKPILOT_TOKEN to a shared secret on the server and every desktop (make one with `deskpilot token`).")
+        sys.exit("Set GHOSTHANDS_TOKEN to a shared secret on the server and every desktop (make one with `ghosthands token`).")
     if len(tok) < 16:
-        sys.exit("DESKPILOT_TOKEN is too short; use `deskpilot token` to make a strong one.")
+        sys.exit("GHOSTHANDS_TOKEN is too short; use `ghosthands token` to make a strong one.")
     return tok
 
 
@@ -80,15 +80,15 @@ async def _demo(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="deskpilot", description="Private desktop agent (server + desktop client).")
+    p = argparse.ArgumentParser(prog="ghosthands", description="Private desktop agent (server + desktop client).")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def hub_args(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--hub-host", default=os.environ.get("DESKPILOT_HUB_HOST", "127.0.0.1"),
+        sp.add_argument("--hub-host", default=os.environ.get("GHOSTHANDS_HUB_HOST", "127.0.0.1"),
                         help="address desktops connect to; use your Tailscale/Headscale IP (100.x.y.z)")
-        sp.add_argument("--hub-port", type=int, default=int(os.environ.get("DESKPILOT_HUB_PORT", "8765")))
-        sp.add_argument("--mode", default=os.environ.get("DESKPILOT_MODE", "risky"), choices=[m.value for m in Mode])
+        sp.add_argument("--hub-port", type=int, default=int(os.environ.get("GHOSTHANDS_HUB_PORT", "8765")))
+        sp.add_argument("--mode", default=os.environ.get("GHOSTHANDS_MODE", "risky"), choices=[m.value for m in Mode])
         sp.add_argument("--max-steps", type=int, default=20)
 
     sp = sub.add_parser("mcp", help="MCP server for Hermes and other agents (also runs the hub)")
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("goal")
 
     sp = sub.add_parser("client", help="run on your Mac or Windows PC: connects to the hub")
-    sp.add_argument("--hub", default=os.environ.get("DESKPILOT_HUB", "ws://127.0.0.1:8765"))
+    sp.add_argument("--hub", default=os.environ.get("GHOSTHANDS_HUB", "ws://127.0.0.1:8765"))
     sp.add_argument("--backend", default="auto", choices=["auto", "windows", "mac", "fake"])
     sp.add_argument("--name", default=None, help="name for this desktop (default: computer name)")
     sp.add_argument("--no-stop-key", action="store_true")

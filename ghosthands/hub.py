@@ -21,7 +21,7 @@ from .agent import Agent, StopRequested
 from .model import ModelClient
 from .safety import Mode
 
-log = logging.getLogger("deskpilot.hub")
+log = logging.getLogger("ghosthands.hub")
 MAX_MESSAGE = 64 * 1024 * 1024
 
 
@@ -76,7 +76,7 @@ class DesktopConnection:
 class Hub:
     def __init__(self, token: str, model: ModelClient, mode: Mode = Mode.RISKY, max_steps: int = 20):
         if not token:
-            raise ValueError("a token is required (set DESKPILOT_TOKEN; make one with `deskpilot token`)")
+            raise ValueError("a token is required (set GHOSTHANDS_TOKEN; make one with `ghosthands token`)")
         self.token, self.model, self.mode, self.max_steps = token, model, mode, max_steps
         self.desktops: dict[str, DesktopConnection] = {}
         self.agent: Agent | None = None
@@ -163,7 +163,7 @@ class Hub:
     async def run_task(self, goal: str, mode: str | None = None, desktop: str | None = None) -> dict[str, Any]:
         d = self.pick(desktop)
         if not d:
-            return {"status": "error", "message": "No desktop is connected. Start `deskpilot client` on your computer."}
+            return {"status": "error", "message": "No desktop is connected. Start `ghosthands client` on your computer."}
         if self._lock.locked():
             return {"status": "busy", "message": f"Already running: {self.current['goal'] if self.current else ''}"}
         async with self._lock:

@@ -12,7 +12,7 @@ from .protocol import ActionError, describe, parse_action
 from .redact import redact_observation
 from .safety import Mode, classify, needs_approval, new_code
 
-log = logging.getLogger("deskpilot.agent")
+log = logging.getLogger("ghosthands.agent")
 
 
 class StopRequested(Exception):

@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "deskpilot"
+name = "ghosthands"
 version = "0.1.0"
 description = "Private desktop agent: voice or text in, clicks and keystrokes out. Server + desktop client, with an MCP connection for Hermes and other agents."
 readme = "README.md"
@@ -19,10 +19,10 @@ mac = ["mss>=9", "pillow>=10", "pynput>=1.7", "pyobjc-framework-ApplicationServi
 dev = ["mcp>=2,<3", "pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]
-deskpilot = "deskpilot.cli:main"
+ghosthands = "ghosthands.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["deskpilot*"]
+include = ["ghosthands*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

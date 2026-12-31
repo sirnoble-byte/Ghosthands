@@ -71,10 +71,10 @@ class OpenAICompatible:
     @classmethod
     def from_env(cls) -> "OpenAICompatible":
         return cls(
-            base_url=os.environ.get("DESKPILOT_MODEL_URL", "http://localhost:11434/v1"),
-            model=os.environ.get("DESKPILOT_MODEL", "qwen2.5vl:7b"),
-            api_key=os.environ.get("DESKPILOT_MODEL_KEY") or None,
-            vision=os.environ.get("DESKPILOT_VISION", "1") != "0",
+            base_url=os.environ.get("GHOSTHANDS_MODEL_URL", "http://localhost:11434/v1"),
+            model=os.environ.get("GHOSTHANDS_MODEL", "qwen2.5vl:7b"),
+            api_key=os.environ.get("GHOSTHANDS_MODEL_KEY") or None,
+            vision=os.environ.get("GHOSTHANDS_VISION", "1") != "0",
         )
 
     def describe(self) -> str:

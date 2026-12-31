@@ -5,12 +5,12 @@ import json
 import pytest
 from websockets.asyncio.client import connect
 
-from deskpilot.backends.fake import FakeCalculator
-from deskpilot.client import run_client
-from deskpilot.demo import calculator_policy
-from deskpilot.hub import Hub
-from deskpilot.mcp_server import build_server
-from deskpilot.model import ScriptedModel
+from ghosthands.backends.fake import FakeCalculator
+from ghosthands.client import run_client
+from ghosthands.demo import calculator_policy
+from ghosthands.hub import Hub
+from ghosthands.mcp_server import build_server
+from ghosthands.model import ScriptedModel
 
 TOKEN = "test-token-0123456789abcdef"
 

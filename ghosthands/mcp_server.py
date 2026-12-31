@@ -1,7 +1,7 @@
-"""MCP server: how Hermes (or Claude Code, Codex, Cursor...) connects to deskpilot.
+"""MCP server: how Hermes (or Claude Code, Codex, Cursor...) connects to ghosthands.
 
 Two ways for the calling agent to work:
-  1. run_task(goal): deskpilot's own model drives the whole task, step by step.
+  1. run_task(goal): ghosthands's own model drives the whole task, step by step.
   2. look() + do(action): the calling agent's model drives, one step at a time.
 Either way, every action passes the same safety gate, and approvals appear on the
 person's own screen, never in the calling agent.
@@ -21,7 +21,7 @@ from .redact import redact_observation
 from .safety import Mode, classify, needs_approval, new_code
 from .model import format_tree
 
-INSTRUCTIONS = """deskpilot controls the user's real computer (a connected Mac or Windows desktop).
+INSTRUCTIONS = """ghosthands controls the user's real computer (a connected Mac or Windows desktop).
 Use run_task for a whole task, or look/do to drive it yourself one step at a time.
 Risky steps (sending, paying, deleting, installing, shell commands) are approved by the person
 on their own screen; you cannot approve them. Call status first to see which desktops are connected.
@@ -29,7 +29,7 @@ Never ask the user for passwords; ask them to type passwords themselves."""
 
 
 def build_server(hub: Hub) -> MCPServer:
-    mcp = MCPServer(name="deskpilot", instructions=INSTRUCTIONS)
+    mcp = MCPServer(name="ghosthands", instructions=INSTRUCTIONS)
 
     @mcp.tool()
     def status() -> dict[str, Any]:
@@ -38,7 +38,7 @@ def build_server(hub: Hub) -> MCPServer:
 
     @mcp.tool()
     async def run_task(goal: str, mode: str = "", desktop: str = "") -> dict[str, Any]:
-        """Have deskpilot carry out a task on the user's computer, e.g. "open Calculator and work out 12*7".
+        """Have ghosthands carry out a task on the user's computer, e.g. "open Calculator and work out 12*7".
 
         mode: "risky" (default: ask the person before risky steps), "every" (ask before every step),
         "dry_run" (plan only, change nothing) or "never" (only shell commands ask).
@@ -60,7 +60,7 @@ def build_server(hub: Hub) -> MCPServer:
         Field contents and passwords are always removed."""
         d = hub.pick(desktop or None)
         if not d:
-            return ["No desktop is connected. Start `deskpilot client` on the computer."]
+            return ["No desktop is connected. Start `ghosthands client` on the computer."]
         obs = redact_observation(await d.observe())
         text = (f"Platform: {obs.get('platform')}  Active app: {obs.get('active_app')}  "
                 f"Screen: {obs.get('width')}x{obs.get('height')}\n\n{format_tree(obs['ui_tree'])}")

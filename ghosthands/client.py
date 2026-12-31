@@ -18,7 +18,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from . import PROTOCOL_VERSION
 from .backends import Backend, load_backend
 
-log = logging.getLogger("deskpilot.client")
+log = logging.getLogger("ghosthands.client")
 Approver = Callable[[str, str, int], Awaitable[bool]]
 
 
@@ -58,7 +58,7 @@ class StopKey:
 async def handle(ws: Any, backend: Backend, approver: Approver, msg: dict[str, Any]) -> None:
     kind, rid = msg.get("type"), msg.get("id")
     if kind == "notify":
-        print(f"[deskpilot] {msg.get('text')}")
+        print(f"[ghosthands] {msg.get('text')}")
         return
     try:
         if kind == "observe":
@@ -98,12 +98,12 @@ async def run_client(
     current_ws: list[Any] = []
 
     def send_stop() -> None:
-        print("\n[deskpilot] Esc pressed twice: stopping.")
+        print("\n[ghosthands] Esc pressed twice: stopping.")
         if current_ws:
             asyncio.run_coroutine_threadsafe(current_ws[0].send(json.dumps({"type": "stop"})), loop)
 
     if stop_key and not StopKey(lambda: loop.call_soon_threadsafe(send_stop)).start():
-        print("[deskpilot] Note: install pynput to enable the Esc-Esc stop key.")
+        print("[ghosthands] Note: install pynput to enable the Esc-Esc stop key.")
 
     delay = 1.0
     while True:
@@ -116,7 +116,7 @@ async def run_client(
                     raise RuntimeError(f"hub refused: {welcome}")
                 current_ws[:] = [ws]
                 delay = 1.0
-                print(f"[deskpilot] Connected to {url} as '{name}' ({backend.platform}). Waiting for tasks.")
+                print(f"[ghosthands] Connected to {url} as '{name}' ({backend.platform}). Waiting for tasks.")
                 if ready:
                     ready.set()
                 async for raw in ws:
@@ -126,10 +126,10 @@ async def run_client(
             current_ws.clear()
             reason = getattr(getattr(e, "rcvd", None), "reason", "") or str(e)
             if "bad token" in reason or "protocol mismatch" in reason:
-                print(f"[deskpilot] Hub refused the connection: {reason}")
+                print(f"[ghosthands] Hub refused the connection: {reason}")
                 return
             if not reconnect:
                 raise
-            print(f"[deskpilot] Connection lost ({reason or type(e).__name__}); retrying in {delay:.0f}s.")
+            print(f"[ghosthands] Connection lost ({reason or type(e).__name__}); retrying in {delay:.0f}s.")
             await asyncio.sleep(delay)
             delay = min(delay * 2, 30)

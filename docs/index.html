@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>deskpilot playground</title>
+<title>Ghosthands playground</title>
 <meta name="claude:search" content="An interactive playground for a desktop AI agent: a simulated computer with a calculator, mail, files and a sign-in screen that an AI controls step by step while you watch. Shows each stage of the loop (look, think, safety check, act, check), what the AI can see, and asks you before risky actions. Like a computer-use or browser-agent demo you can try on a phone.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -100,7 +100,7 @@ details.sees pre{margin:0;padding:0 12px 12px;font:12.5px/1.45 ui-monospace,Menl
 .box input{width:100%;min-height:48px;font-size:22px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 .box .row .btn{flex:1}
 </style></head><body>
-<header class="top"><b>deskpilot playground</b><span>simulated computer · nothing real is touched</span></header>
+<header class="top"><b>Ghosthands playground</b><span>simulated computer · nothing real is touched</span></header>
 <div class="wrap">
 
 <section class="ask">
@@ -166,7 +166,7 @@ details.sees pre{margin:0;padding:0 12px 12px;font:12.5px/1.45 ui-monospace,Menl
     <li><span class="n">4</span><div><b>Act</b>It does that one action. The target flashes orange first so you can see it.</div></li>
     <li><span class="n">5</span><div><b>Check</b>It looks again. If nothing changes three times in a row, it stops so you can look. Stop ends it at once (or press Esc twice).</div></li>
   </ol>
-  <p>The real version does exactly this on your Mac or Windows PC: <a href="https://github.com/sirnoble-byte/deskpilot">github.com/sirnoble-byte/deskpilot</a></p>
+  <p>The real version does exactly this on your Mac or Windows PC: <a href="https://github.com/sirnoble-byte/ghosthands">github.com/sirnoble-byte/ghosthands</a></p>
 </section>
 </div>
 
@@ -289,7 +289,7 @@ $('win').parentElement.parentElement.addEventListener('click', e=>{
   render();
 });
 
-/* ---------- deskpilot's rules, ported from the Python code ---------- */
+/* ---------- ghosthands's rules, ported from the Python code ---------- */
 const ACTIONS=['click','double_click','right_click','type_text','key_combo','scroll','open_app','wait','ask_user','done','run_shell'];
 const SENSITIVE=/pass(word|code|phrase)?|\bpin\b|otp|one.?time|secret|token|api.?key|card.?(number|no)|\bcvv\b|\bcvc\b|security code|\bssn\b|\biban\b/i;
 const RISKY=/\b(send|post|publish|reply|share|pay|purchase|buy|order|checkout|delete|remove|erase|trash|wipe|empty|format|reset|uninstall|install|submit|confirm|accept|agree|transfer|sign in|log ?in|sign up|log ?out|upload)\b/i;
@@ -421,7 +421,7 @@ function resolveStep(s, obs, dry){
   return s.click!==undefined ? {action:'click',target:el.id,reason:s.reason,risk:s.risk} : {action:'type_text',target:el.id,text:s.text,reason:s.reason};
 }
 
-/* ---------- the loop (same as deskpilot/agent.py) ---------- */
+/* ---------- the loop (same as ghosthands/agent.py) ---------- */
 let running=false, stopFlag=false, abort=null, pendingDeny=null;
 function stage(s, text){
   document.querySelectorAll('#loop div').forEach(d=>d.classList.toggle('now', d.dataset.s===s));
