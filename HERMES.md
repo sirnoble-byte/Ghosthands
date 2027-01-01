@@ -19,7 +19,8 @@ Full design brief: ../desktop-agent-blueprint/hermes-brief.md (also on the bluep
 3. Voice: push-to-talk in the client -> Silero VAD -> faster-whisper (Windows) / mlx-whisper (Apple Silicon),
    locally; approval by saying "allow" + the number.
 4. Hotkey (Ctrl+Alt+Space on Windows, Ctrl+Option+Space on Mac) opening a small floating bar; tray icon.
-5. GitHub Actions: run pytest on ubuntu-latest, windows-latest and macos-latest.
+5. (Done) GitHub Actions runs the tests on Linux, Windows and macOS for every push and pull request.
+   Check the "Windows backend smoke test" step in the log for how the real Windows backend behaves.
 6. Signed Windows installer and notarized Mac app; SHA256SUMS; SECURITY.md.
 
 ## Server setup Hermes can do on the VPS (with the user's go-ahead)

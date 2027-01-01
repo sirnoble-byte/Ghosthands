@@ -1,5 +1,7 @@
 # Ghosthands
 
+[![tests](https://github.com/sirnoble-byte/ghosthands/actions/workflows/tests.yml/badge.svg)](https://github.com/sirnoble-byte/ghosthands/actions/workflows/tests.yml)
+
 A private, open-source desktop agent. You (or another agent such as Hermes) give it a task;
 it looks at your screen, clicks and types one step at a time, and asks you before anything risky.
 
@@ -35,6 +37,7 @@ neither Hermes nor the model can approve a risky step for you.
 | Hub + desktop client over WebSocket with token | done, tested |
 | MCP server for Hermes (`run_task`, `look`, `do`, `stop`, `status`) | done, tested over real stdio |
 | Screenshot scaling and click mapping | tested on a virtual 2560×1440 screen |
+| Automatic tests on every push and pull request | Linux, Windows and macOS, Python 3.10 and 3.13 |
 | Windows backend (UI Automation) | written, **not yet run on a real Windows PC** |
 | macOS backend (Accessibility API) | written, **not yet run on a real Mac** |
 | Voice (push-to-talk, local Whisper) | not started |
