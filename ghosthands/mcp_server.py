@@ -54,7 +54,9 @@ def build_server(hub: Hub) -> MCPServer:
         """Stop the running task at once."""
         return "Stopping." if hub.stop() else "Nothing is running."
 
-    @mcp.tool()
+    # structured_output=False: the list holds an Image, which can't be JSON-serialised as
+    # structured content; as plain content blocks it reaches the agent as a real image.
+    @mcp.tool(structured_output=False)
     async def look(desktop: str = "", screenshot: bool = True) -> list[Any]:
         """See the user's screen: the UI elements (with ids for do) and, optionally, a screenshot.
         Field contents and passwords are always removed."""
