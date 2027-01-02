@@ -32,8 +32,8 @@ class DesktopConnection:
         self.hub, self.ws, self.name, self.platform = hub, ws, name, platform
         self.pending: dict[str, asyncio.Future] = {}
 
-    async def request(self, kind: str, timeout: float = 60, **payload: Any) -> dict[str, Any]:
-        rid = uuid.uuid4().hex
+    async def request(self, kind: str, timeout: float = 60, rid: str | None = None, **payload: Any) -> dict[str, Any]:
+        rid = rid or uuid.uuid4().hex
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         self.pending[rid] = fut
         try:
@@ -62,12 +62,54 @@ class DesktopConnection:
         r = await self.request("act", timeout=90, action=action)
         return r.get("result", {"ok": False, "error": r.get("error", "no result")})
 
-    async def approve(self, summary: str, reason: str, code: int) -> bool:
+    async def _approve_here(self, summary: str, reason: str, code: int, rid: str | None = None) -> bool | None:
+        """Ask on the computer itself. None = nobody answered there."""
         try:
-            r = await self.request("approve", timeout=300, summary=summary, reason=reason, code=code)
+            r = await self.request("approve", timeout=300, rid=rid, summary=summary, reason=reason, code=code)
         except asyncio.TimeoutError:
-            return False  # nobody answered: treat as denied rather than crashing the tool call
+            return None
+        if r.get("no_answer"):
+            return None
         return bool(r.get("approved"))
+
+    async def approve(self, summary: str, reason: str, code: int) -> bool:
+        """Ask on the computer and, if configured, on Telegram at the same time; first answer wins.
+        No answer anywhere counts as denied."""
+        remote = self.hub.remote_approver
+        if remote is None:
+            return bool(await self._approve_here(summary, reason, code))
+        rid = uuid.uuid4().hex
+        ticket = await remote.ask(summary, reason, code, self.name)
+        here = asyncio.create_task(self._approve_here(summary, reason, code, rid))
+        phone = asyncio.create_task(ticket.answer())
+        tasks, where, decision = {here: "on the computer", phone: "on Telegram"}, "", None
+        try:
+            pending = set(tasks)
+            while pending and decision is None:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for t in done:
+                    result = t.result()  # re-raises StopRequested / ConnectionError
+                    if result is not None and decision is None:
+                        decision, where = result, tasks[t]
+        except BaseException:
+            await ticket.close("Stopped")
+            raise
+        finally:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            if where != "on the computer":
+                await self.cancel_prompt(rid)
+        await ticket.close(f"{'Allowed' if decision else 'Denied'} {where}" if decision is not None
+                           else "No answer in time: denied")
+        return bool(decision)
+
+    async def cancel_prompt(self, rid: str) -> None:
+        """Close the approval prompt on the computer (it was answered elsewhere)."""
+        try:
+            await self.ws.send(json.dumps({"type": "cancel", "id": rid}))
+        except ConnectionClosed:
+            pass
 
     async def notify(self, text: str) -> None:
         try:
@@ -88,6 +130,7 @@ class Hub:
         self._lock = asyncio.Lock()
         self._changed = asyncio.Event()
         self.port: int | None = None
+        self.remote_approver: Any = None  # e.g. TelegramApprover: approvals on your phone too
 
     # ---- connections -------------------------------------------------
     async def _handler(self, ws: ServerConnection) -> None:
@@ -189,6 +232,7 @@ class Hub:
             "desktops": [{"name": d.name, "platform": d.platform} for d in self.desktops.values()],
             "running": self.current,
             "default_mode": self.mode.value,
+            "remote_approvals": "telegram" if self.remote_approver else "off",
             "model": getattr(self.model, "describe", lambda: "?")(),
             "last_result": self.last_result,
         }

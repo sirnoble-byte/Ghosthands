@@ -8,8 +8,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import inspect
 import platform as _platform
 import sys
+import threading
 import time
 from typing import Any, Awaitable, Callable
 
@@ -20,7 +22,7 @@ from . import PROTOCOL_VERSION
 from .backends import Backend, load_backend
 
 log = logging.getLogger("ghosthands.client")
-Approver = Callable[[str, str, int], Awaitable[bool]]
+Approver = Callable[..., Awaitable["bool | None"]]  # (summary, reason, code[, cancel]) -> True/False/None=no answer
 
 
 # Unanswered prompts deny themselves before the hub gives up (hub waits 300 s), so a prompt
@@ -28,14 +30,15 @@ Approver = Callable[[str, str, int], Awaitable[bool]]
 APPROVAL_TIMEOUT = 240.0
 
 
-def _read_line(prompt: str, timeout: float) -> str | None:
-    """input() with a deadline. Returns None on timeout (a plain input() thread can't be cancelled)."""
+def _read_line(prompt: str, timeout: float, cancel: threading.Event | None = None) -> str | None:
+    """input() with a deadline. Returns None on timeout or cancel (a plain input() thread can't be cancelled)."""
     print(prompt, end="", flush=True)
     deadline = time.monotonic() + timeout
+    cancel = cancel or threading.Event()
     if sys.platform == "win32":
         import msvcrt
         buf = ""
-        while time.monotonic() < deadline:
+        while time.monotonic() < deadline and not cancel.is_set():
             if not msvcrt.kbhit():
                 time.sleep(0.05)
                 continue
@@ -55,26 +58,35 @@ def _read_line(prompt: str, timeout: float) -> str | None:
         print()
         return None
     import select
-    ready, _, _ = select.select([sys.stdin], [], [], timeout)
-    if not ready:
-        print()
-        return None
-    return sys.stdin.readline()
+    while time.monotonic() < deadline and not cancel.is_set():
+        ready, _, _ = select.select([sys.stdin], [], [], 0.2)
+        if ready:
+            return sys.stdin.readline()
+    print()
+    return None
 
 
 def check_answer(answer: str | None, code: int) -> bool:
     return answer is not None and answer.strip() == str(code)
 
 
-async def terminal_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT) -> bool:
-    print(f"\n  ⚠  The agent wants to: {summary}\n     Why approval is needed: {reason}")
-    answer = await asyncio.to_thread(_read_line, f"     Type {code} to allow, or press Enter to deny: ", timeout)
+def _outcome(answer: str | None, code: int, cancel: threading.Event | None) -> bool | None:
+    if answer is None:
+        print("     Answered elsewhere (Telegram)." if cancel and cancel.is_set() else "     No answer here in time.")
+        return None
     ok = check_answer(answer, code)
-    print("     Allowed." if ok else ("     No answer in time: denied." if answer is None else "     Denied."))
+    print("     Allowed." if ok else "     Denied.")
     return ok
 
 
-def _popup(summary: str, reason: str, code: int, timeout: float) -> str | None:
+async def terminal_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT,
+                            cancel: threading.Event | None = None) -> bool | None:
+    print(f"\n  ⚠  The agent wants to: {summary}\n     Why approval is needed: {reason}")
+    answer = await asyncio.to_thread(_read_line, f"     Type {code} to allow, or press Enter to deny: ", timeout, cancel)
+    return _outcome(answer, code, cancel)
+
+
+def _popup(summary: str, reason: str, code: int, timeout: float, cancel: threading.Event | None = None) -> str | None:
     """Small always-on-top window, so the prompt can't hide behind other windows."""
     import tkinter as tk
     result: list[str | None] = [None]
@@ -102,6 +114,14 @@ def _popup(summary: str, reason: str, code: int, timeout: float) -> str | None:
     root.bind("<Escape>", lambda _e: finish(""))
     root.protocol("WM_DELETE_WINDOW", lambda: finish(""))
     root.after(int(timeout * 1000), lambda: finish(None))
+
+    def watch_cancel() -> None:  # answered on Telegram: close this window
+        if cancel is not None and cancel.is_set():
+            finish(None)
+        else:
+            root.after(200, watch_cancel)
+
+    root.after(200, watch_cancel)
     root.bell()
     root.lift()
     root.after(50, lambda: (root.focus_force(), entry.focus_set()))
@@ -109,12 +129,11 @@ def _popup(summary: str, reason: str, code: int, timeout: float) -> str | None:
     return result[0]
 
 
-async def popup_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT) -> bool:
+async def popup_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT,
+                         cancel: threading.Event | None = None) -> bool | None:
     print(f"\n  ⚠  The agent wants to: {summary}  (approval window opened on screen)")
-    answer = await asyncio.to_thread(_popup, summary, reason, code, timeout)
-    ok = check_answer(answer, code)
-    print("     Allowed." if ok else ("     No answer in time: denied." if answer is None else "     Denied."))
-    return ok
+    answer = await asyncio.to_thread(_popup, summary, reason, code, timeout, cancel)
+    return _outcome(answer, code, cancel)
 
 
 def default_approver() -> "Approver":
@@ -154,7 +173,15 @@ class StopKey:
         return True
 
 
-async def handle(ws: Any, backend: Backend, approver: Approver, msg: dict[str, Any]) -> None:
+def _accepts_cancel(approver: Approver) -> bool:
+    try:
+        return "cancel" in inspect.signature(approver).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+async def handle(ws: Any, backend: Backend, approver: Approver, msg: dict[str, Any],
+                 cancel: threading.Event | None = None) -> None:
     kind, rid = msg.get("type"), msg.get("id")
     if kind == "notify":
         print(f"[ghosthands] {msg.get('text')}")
@@ -172,7 +199,9 @@ async def handle(ws: Any, backend: Backend, approver: Approver, msg: dict[str, A
                 result = await asyncio.to_thread(backend.act, action)
             reply = {"result": result}
         elif kind == "approve":
-            reply = {"approved": await approver(msg["summary"], msg["reason"], int(msg["code"]))}
+            args = (msg["summary"], msg["reason"], int(msg["code"]))
+            answer = await (approver(*args, cancel=cancel) if _accepts_cancel(approver) else approver(*args))
+            reply = {"approved": bool(answer), "no_answer": answer is None}
         else:
             reply = {"error": f"unknown request {kind!r}"}
     except Exception as e:  # report, don't crash: the server decides what to do next
@@ -219,9 +248,24 @@ async def run_client(
                 print(f"[ghosthands] Connected to {url} as '{name}' ({backend.platform}). Waiting for tasks.")
                 if ready:
                     ready.set()
+                cancels: dict[str, threading.Event] = {}
+                prompts: set[asyncio.Task] = set()
                 async for raw in ws:
-                    # one request at a time keeps actions strictly ordered
-                    await handle(ws, backend, approver, json.loads(raw))
+                    msg = json.loads(raw)
+                    if msg.get("type") == "cancel":  # approval answered on Telegram: close the prompt
+                        ev = cancels.get(msg.get("id", ""))
+                        if ev:
+                            ev.set()
+                        continue
+                    if msg.get("type") == "approve":
+                        # runs alongside the read loop, so a cancel can reach it
+                        ev = cancels.setdefault(msg.get("id", ""), threading.Event())
+                        t = asyncio.create_task(handle(ws, backend, approver, msg, ev))
+                        prompts.add(t)
+                        t.add_done_callback(lambda t, rid=msg.get("id", ""): (prompts.discard(t), cancels.pop(rid, None)))
+                        continue
+                    # everything else one at a time, which keeps actions strictly ordered
+                    await handle(ws, backend, approver, msg)
         except (ConnectionClosed, OSError, InvalidStatus, asyncio.TimeoutError) as e:
             current_ws.clear()
             reason = getattr(getattr(e, "rcvd", None), "reason", "") or str(e)

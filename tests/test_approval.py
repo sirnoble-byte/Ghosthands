@@ -13,13 +13,13 @@ def test_check_answer():
     assert not check_answer(None, 78)  # timed out
 
 
-def test_terminal_approver_times_out_as_denied(monkeypatch):
-    monkeypatch.setattr(client, "_read_line", lambda prompt, timeout: None)
-    assert asyncio.run(terminal_approver("open Calculator", "every step", 78, timeout=0.01)) is False
+def test_terminal_approver_times_out_as_no_answer(monkeypatch):
+    monkeypatch.setattr(client, "_read_line", lambda prompt, timeout, cancel=None: None)
+    assert asyncio.run(terminal_approver("open Calculator", "every step", 78, timeout=0.01)) is None
 
 
 def test_terminal_approver_allows_right_code(monkeypatch):
-    monkeypatch.setattr(client, "_read_line", lambda prompt, timeout: "78")
+    monkeypatch.setattr(client, "_read_line", lambda prompt, timeout, cancel=None: "78")
     assert asyncio.run(terminal_approver("open Calculator", "every step", 78)) is True
 
 
@@ -38,9 +38,11 @@ def test_default_approver_windows_uses_popup(monkeypatch):
 
 
 def test_hub_approve_timeout_is_denied(monkeypatch):
-    conn = hub_mod.DesktopConnection.__new__(hub_mod.DesktopConnection)
+    h = hub_mod.Hub.__new__(hub_mod.Hub)
+    h.remote_approver = None
+    conn = hub_mod.DesktopConnection(h, None, "LAPTOP", "windows")
 
-    async def never_answers(kind, timeout=60, **payload):
+    async def never_answers(kind, timeout=60, rid=None, **payload):
         raise asyncio.TimeoutError
 
     conn.request = never_answers

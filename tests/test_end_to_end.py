@@ -158,3 +158,47 @@ async def test_mcp_tools_drive_the_desktop():
         target = next(e["id"] for e in r.desktop.observe()["ui_tree"] if e["name"] == "Delete history")
         out = json.dumps(await server.call_tool("do", {"action": json.dumps({"action": "click", "target": target})}), default=str)
         assert "declined" in out and r.desktop.history
+
+async def test_phone_approval_closes_the_prompt_on_the_computer():
+    """Real hub + client: answering on Telegram cancels the on-screen prompt, then the click runs."""
+    from ghosthands.telegram_approver import TelegramApprover
+    from test_telegram_approvals import ME, FakeBot
+
+    bot = FakeBot()
+    tg = TelegramApprover(ME, bot.call)
+    tg._ensure_poller = lambda: None
+    hub = Hub(TOKEN, ScriptedModel(lambda *a: {"action": "done", "summary": ""}))
+    hub.remote_approver = tg
+    desktop = FakeCalculator()
+    prompt_closed = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    async def waiting_approver(summary, reason, code, cancel=None):
+        while not cancel.is_set():  # a person who never answers on the computer
+            await asyncio.sleep(0.02)
+        loop.call_soon_threadsafe(prompt_closed.set)
+        return None
+
+    await hub.start("127.0.0.1", 0)
+    ready = asyncio.Event()
+    client = asyncio.create_task(run_client(f"ws://127.0.0.1:{hub.port}", TOKEN, desktop, "test",
+                                            approver=waiting_approver, stop_key=False, reconnect=False, ready=ready))
+    try:
+        await asyncio.wait_for(ready.wait(), 5)
+        do = build_server(hub)
+        seven = next(e["id"] for e in desktop.observe()["ui_tree"] if e["name"] == "7")
+        call = asyncio.create_task(do.call_tool("do", {"action": json.dumps({"action": "click", "target": seven}),
+                                                       "mode": "every"}))
+        for _ in range(100):
+            if bot.sent:
+                break
+            await asyncio.sleep(0.02)
+        bot.press(f"gh:{bot.rid()}:allow")
+        await tg.poll_once()
+        result = await asyncio.wait_for(call, 5)
+        await asyncio.wait_for(prompt_closed.wait(), 5)
+    finally:
+        client.cancel()
+        await hub.close()
+    assert '"ok":true' in result.content[0].text.replace(" ", "")
+    assert desktop.display == "7"

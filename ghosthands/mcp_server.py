@@ -24,7 +24,7 @@ from .model import format_tree
 INSTRUCTIONS = """ghosthands controls the user's real computer (a connected Mac or Windows desktop).
 Use run_task for a whole task, or look/do to drive it yourself one step at a time.
 Risky steps (sending, paying, deleting, installing, shell commands) are approved by the person
-on their own screen; you cannot approve them. Call status first to see which desktops are connected.
+on their own screen or their phone (Telegram, if set up); you cannot approve them. Call status first to see which desktops are connected.
 Never ask the user for passwords; ask them to type passwords themselves."""
 
 

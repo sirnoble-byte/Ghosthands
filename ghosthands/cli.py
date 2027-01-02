@@ -31,7 +31,27 @@ def _hub(args: argparse.Namespace):
     from .hub import Hub
     from .model import OpenAICompatible
 
-    return Hub(_token(args.hub_host), OpenAICompatible.from_env(), Mode(args.mode), args.max_steps)
+    from .telegram_approver import TelegramApprover
+
+    _load_env_file(os.path.expanduser("~/.ghosthands-telegram.env"))
+    hub = Hub(_token(args.hub_host), OpenAICompatible.from_env(), Mode(args.mode), args.max_steps)
+    hub.remote_approver = TelegramApprover.from_env(on_stop=hub.stop)
+    if hub.remote_approver:
+        logging.getLogger("ghosthands").info("approvals also go to Telegram chat %s", hub.remote_approver.chat_id)
+    return hub
+
+
+def _load_env_file(path: str) -> None:
+    """KEY=value lines; variables already set in the environment win. Values are never logged."""
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"'))
+    except FileNotFoundError:
+        pass
 
 
 async def _mcp(args: argparse.Namespace) -> None:
