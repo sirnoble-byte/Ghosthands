@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import platform as _platform
+import sys
 import time
 from typing import Any, Awaitable, Callable
 
@@ -22,12 +23,110 @@ log = logging.getLogger("ghosthands.client")
 Approver = Callable[[str, str, int], Awaitable[bool]]
 
 
-async def terminal_approver(summary: str, reason: str, code: int) -> bool:
+# Unanswered prompts deny themselves before the hub gives up (hub waits 300 s), so a prompt
+# nobody saw can never block the client or be approved later for a request that is gone.
+APPROVAL_TIMEOUT = 240.0
+
+
+def _read_line(prompt: str, timeout: float) -> str | None:
+    """input() with a deadline. Returns None on timeout (a plain input() thread can't be cancelled)."""
+    print(prompt, end="", flush=True)
+    deadline = time.monotonic() + timeout
+    if sys.platform == "win32":
+        import msvcrt
+        buf = ""
+        while time.monotonic() < deadline:
+            if not msvcrt.kbhit():
+                time.sleep(0.05)
+                continue
+            ch = msvcrt.getwch()
+            if ch in ("\r", "\n"):
+                print()
+                return buf
+            if ch == "\b":
+                if buf:
+                    buf = buf[:-1]
+                    print("\b \b", end="", flush=True)
+            elif ch in ("\x00", "\xe0"):
+                msvcrt.getwch()  # arrow / function key: ignore its second code
+            elif ch.isprintable():
+                buf += ch
+                print(ch, end="", flush=True)
+        print()
+        return None
+    import select
+    ready, _, _ = select.select([sys.stdin], [], [], timeout)
+    if not ready:
+        print()
+        return None
+    return sys.stdin.readline()
+
+
+def check_answer(answer: str | None, code: int) -> bool:
+    return answer is not None and answer.strip() == str(code)
+
+
+async def terminal_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT) -> bool:
     print(f"\n  ⚠  The agent wants to: {summary}\n     Why approval is needed: {reason}")
-    answer = await asyncio.to_thread(input, f"     Type {code} to allow, or press Enter to deny: ")
-    ok = answer.strip() == str(code)
-    print("     Allowed." if ok else "     Denied.")
+    answer = await asyncio.to_thread(_read_line, f"     Type {code} to allow, or press Enter to deny: ", timeout)
+    ok = check_answer(answer, code)
+    print("     Allowed." if ok else ("     No answer in time: denied." if answer is None else "     Denied."))
     return ok
+
+
+def _popup(summary: str, reason: str, code: int, timeout: float) -> str | None:
+    """Small always-on-top window, so the prompt can't hide behind other windows."""
+    import tkinter as tk
+    result: list[str | None] = [None]
+    root = tk.Tk()
+    root.title("Ghosthands: approval needed")
+    root.attributes("-topmost", True)
+    root.resizable(False, False)
+    pad = {"padx": 16, "pady": 6}
+    tk.Label(root, text="The agent wants to:", font=("Segoe UI", 10)).pack(anchor="w", **pad)
+    tk.Label(root, text=summary, font=("Segoe UI", 12, "bold"), wraplength=420, justify="left").pack(anchor="w", padx=16)
+    tk.Label(root, text=f"Why: {reason}", font=("Segoe UI", 9), fg="#555").pack(anchor="w", **pad)
+    tk.Label(root, text=f"Type {code} and press Allow. Anything else denies.", font=("Segoe UI", 10)).pack(anchor="w", **pad)
+    entry = tk.Entry(root, font=("Segoe UI", 14), width=6, justify="center")
+    entry.pack(pady=4)
+    row = tk.Frame(root)
+    row.pack(pady=10)
+
+    def finish(value: str | None) -> None:
+        result[0] = value
+        root.destroy()
+
+    tk.Button(row, text="Allow", width=10, command=lambda: finish(entry.get())).pack(side="left", padx=6)
+    tk.Button(row, text="Deny", width=10, command=lambda: finish("")).pack(side="left", padx=6)
+    root.bind("<Return>", lambda _e: finish(entry.get()))
+    root.bind("<Escape>", lambda _e: finish(""))
+    root.protocol("WM_DELETE_WINDOW", lambda: finish(""))
+    root.after(int(timeout * 1000), lambda: finish(None))
+    root.bell()
+    root.lift()
+    root.after(50, lambda: (root.focus_force(), entry.focus_set()))
+    root.mainloop()
+    return result[0]
+
+
+async def popup_approver(summary: str, reason: str, code: int, timeout: float = APPROVAL_TIMEOUT) -> bool:
+    print(f"\n  ⚠  The agent wants to: {summary}  (approval window opened on screen)")
+    answer = await asyncio.to_thread(_popup, summary, reason, code, timeout)
+    ok = check_answer(answer, code)
+    print("     Allowed." if ok else ("     No answer in time: denied." if answer is None else "     Denied."))
+    return ok
+
+
+def default_approver() -> "Approver":
+    """On Windows, an on-top popup (the console is easily hidden behind other windows);
+    elsewhere the terminal prompt (Tk must run on the main thread on macOS)."""
+    if sys.platform == "win32":
+        try:
+            import tkinter  # noqa: F401
+            return popup_approver
+        except Exception:
+            pass
+    return terminal_approver
 
 
 class StopKey:
@@ -87,12 +186,13 @@ async def run_client(
     token: str,
     backend: Backend | None = None,
     name: str | None = None,
-    approver: Approver = terminal_approver,
+    approver: Approver | None = None,
     stop_key: bool = True,
     reconnect: bool = True,
     ready: asyncio.Event | None = None,
 ) -> None:
     backend = backend or load_backend("auto")
+    approver = approver or default_approver()
     name = name or _platform.node() or "desktop"
     loop = asyncio.get_running_loop()
     current_ws: list[Any] = []

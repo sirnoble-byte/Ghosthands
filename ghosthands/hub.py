@@ -63,7 +63,10 @@ class DesktopConnection:
         return r.get("result", {"ok": False, "error": r.get("error", "no result")})
 
     async def approve(self, summary: str, reason: str, code: int) -> bool:
-        r = await self.request("approve", timeout=300, summary=summary, reason=reason, code=code)
+        try:
+            r = await self.request("approve", timeout=300, summary=summary, reason=reason, code=code)
+        except asyncio.TimeoutError:
+            return False  # nobody answered: treat as denied rather than crashing the tool call
         return bool(r.get("approved"))
 
     async def notify(self, text: str) -> None:
